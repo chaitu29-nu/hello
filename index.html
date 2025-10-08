@@ -1,0 +1,550 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OX Game — Tic‑Tac‑Toe (Local 2‑Player)</title>
+  <style>
+    :root{
+      --bg: #071029;
+      --card: rgba(255,255,255,0.03);
+      --accent: #60a5fa;
+      --x: #ef4444;
+      --o: #10b981;
+      --muted: #94a3b8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;min-height:100vh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#041026 0%, #07142a 100%);
+      color:#e6eef8; display:flex; align-items:center; justify-content:center; padding:18px;
+    }
+    .container{
+      width:100%; max-width:760px; background:var(--card); border-radius:12px; padding:18px; box-shadow:0 10px 30px rgba(2,6,23,0.6);
+    }
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:1.2rem}
+    .meta{color:var(--muted);font-size:0.9rem}.board{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0;}
+.cell{
+  aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; font-size:clamp(36px,8vw,64px);
+  background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.005));
+  border:1px solid rgba(255,255,255,0.04); border-radius:10px; cursor:pointer; user-select:none; transition:transform .08s ease, box-shadow .12s ease;
+}
+.cell:active{ transform:scale(.98) }
+.cell.disabled{ cursor:not-allowed; opacity:.9 }
+.cell.x{ color:var(--x); font-weight:700 }
+.cell.o{ color:var(--o); font-weight:700 }
+.cell.highlight{ box-shadow:0 8px 24px rgba(96,165,250,0.08); border-color: rgba(96,165,250,0.28); background: linear-gradient(180deg, rgba(96,165,250,0.03), rgba(96,165,250,0.008)); }
+
+.controls{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+.status{color:var(--muted)}
+.winner{color:var(--accent);font-weight:700}
+footer{margin-top:12px;color:var(--muted);font-size:0.85rem;text-align:right}
+
+@media (max-width:420px){ .container{padding:12px} h1{font-size:1rem} .cell{font-size:clamp(28px,11vw,48px)} }
+
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="OX game Tic Tac Toe">
+    <header>
+      <div>
+        <h1>OX Game — Tic‑Tac‑Toe</h1>
+        <div class="meta">Local 2‑player • Click a cell to play</div>
+      </div>
+    </header><div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:12px;flex-wrap:wrap">
+  <div class="status" id="status">Turn: <strong id="turn">X</strong> <span id="message" style="margin-left:10px;color:var(--muted)"></span></div>
+  <div style="display:flex;gap:8px">
+    <button class="btn" id="restart">Restart</button>
+    <button class="btn" id="resetScore">Reset Score</button>
+  </div>
+</div>
+
+<div class="board" id="board" aria-live="polite">
+  <button class="cell" data-index="0" aria-label="Cell 1"></button>
+  <button class="cell" data-index="1" aria-label="Cell 2"></button>
+  <button class="cell" data-index="2" aria-label="Cell 3"></button>
+  <button class="cell" data-index="3" aria-label="Cell 4"></button>
+  <button class="cell" data-index="4" aria-label="Cell 5"></button>
+  <button class="cell" data-index="5" aria-label="Cell 6"></button>
+  <button class="cell" data-index="6" aria-label="Cell 7"></button>
+  <button class="cell" data-index="7" aria-label="Cell 8"></button>
+  <button class="cell" data-index="8" aria-label="Cell 9"></button>
+</div>
+
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:12px;flex-wrap:wrap">
+  <div class="status">Score — X: <strong id="scoreX">0</strong> &nbsp; O: <strong id="scoreO">0</strong></div>
+  <div class="status">Draws: <strong id="scoreD">0</strong></div>
+</div>
+
+<footer>Tip: Save a copy of this file as <code>index.html</code> and publish with GitHub Pages.</footer>
+
+  </div> <script>
+    (function(){
+      const boardEl = document.getElementById('board');
+      const statusEl = document.getElementById('status');
+      const turnEl = document.getElementById('turn');
+      const messageEl = document.getElementById('message');
+      const restartBtn = document.getElementById('restart');
+      const resetScoreBtn = document.getElementById('resetScore');
+      const scoreXEl = document.getElementById('scoreX');
+      const scoreOEl = document.getElementById('scoreO');
+      const scoreDEl = document.getElementById('scoreD');
+
+      let board = Array(9).fill(null);
+      let current = 'X';
+      let running = true;
+      let scores = { X:0, O:0, D:0 };
+
+      const winningCombos = [
+        [0,1,2],[3,4,5],[6,7,8],
+        [0,3,6],[1,4,7],[2,5,8],
+        [0,4,8],[2,4,6]
+      ];
+
+      function render(){
+        turnEl.textContent = current;
+        messageEl.textContent = '';
+        Array.from(boardEl.children).forEach((cell, idx)=>{
+          cell.textContent = board[idx] || '';
+          cell.classList.toggle('x', board[idx]==='X');
+          cell.classList.toggle('o', board[idx]==='O');
+          cell.classList.toggle('disabled', !!board[idx] || !running);
+          cell.setAttribute('aria-pressed', !!board[idx]);
+        });
+      }
+
+      function checkWinner(){
+        for(const combo of winningCombos){
+          const [a,b,c] = combo;
+          if(board[a] && board[a] === board[b] && board[a] === board[c]){
+            return { winner: board[a], combo };
+          }
+        }
+        if(board.every(Boolean)) return { winner: null }; // draw
+        return null; // game continues
+      }
+
+      function highlightCombo(combo){
+        combo.forEach(i => boardEl.children[i].classList.add('highlight'));
+      }
+
+      function clearHighlights(){
+        Array.from(boardEl.children).forEach(c => c.classList.remove('highlight'));
+      }
+
+      boardEl.addEventListener('click', (e)=>{
+        const btn = e.target.closest('.cell');
+        if(!btn || !running) return;
+        const idx = Number(btn.dataset.index);
+        if(board[idx]) return; // already played
+
+        board[idx] = current;
+        const result = checkWinner();
+        if(result){
+          running = false;
+          if(result.winner){
+            highlightCombo(result.combo);
+            messageEl.textContent = `Player ${result.winner} wins!`;
+            scores[result.winner]++;
+            scoreXEl.textContent = scores.X;
+            scoreOEl.textContent = scores.O;
+          } else {
+            messageEl.textContent = 'Draw!';
+            scores.D++;
+            scoreDEl.textContent = scores.D;
+          }
+        } else {
+          current = current === 'X' ? 'O' : 'X';
+        }
+        render();
+      });
+
+      restartBtn.addEventListener('click', ()=>{
+        board = Array(9).fill(null);
+        current = 'X';
+        running = true;
+        messageEl.textContent = '';
+        clearHighlights();
+        render();
+      });
+
+      resetScoreBtn.addEventListener('click', ()=>{
+        scores = { X:0, O:0, D:0 };
+        scoreXEl.textContent = scoreOEl.textContent = scoreDEl.textContent = '0';
+      });
+
+      // initial render
+      render();
+    })();
+  </script></body>
+</html><!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OX Game — Tic‑Tac‑Toe (Local 2‑Player)</title>
+  <style>
+    :root{
+      --bg: #071029;
+      --card: rgba(255,255,255,0.03);
+      --accent: #60a5fa;
+      --x: #ef4444;
+      --o: #10b981;
+      --muted: #94a3b8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;min-height:100vh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#041026 0%, #07142a 100%);
+      color:#e6eef8; display:flex; align-items:center; justify-content:center; padding:18px;
+    }
+    .container{
+      width:100%; max-width:760px; background:var(--card); border-radius:12px; padding:18px; box-shadow:0 10px 30px rgba(2,6,23,0.6);
+    }
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:1.2rem}
+    .meta{color:var(--muted);font-size:0.9rem}.board{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0;}
+.cell{
+  aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; font-size:clamp(36px,8vw,64px);
+  background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.005));
+  border:1px solid rgba(255,255,255,0.04); border-radius:10px; cursor:pointer; user-select:none; transition:transform .08s ease, box-shadow .12s ease;
+}
+.cell:active{ transform:scale(.98) }
+.cell.disabled{ cursor:not-allowed; opacity:.9 }
+.cell.x{ color:var(--x); font-weight:700 }
+.cell.o{ color:var(--o); font-weight:700 }
+.cell.highlight{ box-shadow:0 8px 24px rgba(96,165,250,0.08); border-color: rgba(96,165,250,0.28); background: linear-gradient(180deg, rgba(96,165,250,0.03), rgba(96,165,250,0.008)); }
+
+.controls{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+.status{color:var(--muted)}
+.winner{color:var(--accent);font-weight:700}
+footer{margin-top:12px;color:var(--muted);font-size:0.85rem;text-align:right}
+
+@media (max-width:420px){ .container{padding:12px} h1{font-size:1rem} .cell{font-size:clamp(28px,11vw,48px)} }
+
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="OX game Tic Tac Toe">
+    <header>
+      <div>
+        <h1>OX Game — Tic‑Tac‑Toe</h1>
+        <div class="meta">Local 2‑player • Click a cell to play</div>
+      </div>
+    </header><div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:12px;flex-wrap:wrap">
+  <div class="status" id="status">Turn: <strong id="turn">X</strong> <span id="message" style="margin-left:10px;color:var(--muted)"></span></div>
+  <div style="display:flex;gap:8px">
+    <button class="btn" id="restart">Restart</button>
+    <button class="btn" id="resetScore">Reset Score</button>
+  </div>
+</div>
+
+<div class="board" id="board" aria-live="polite">
+  <button class="cell" data-index="0" aria-label="Cell 1"></button>
+  <button class="cell" data-index="1" aria-label="Cell 2"></button>
+  <button class="cell" data-index="2" aria-label="Cell 3"></button>
+  <button class="cell" data-index="3" aria-label="Cell 4"></button>
+  <button class="cell" data-index="4" aria-label="Cell 5"></button>
+  <button class="cell" data-index="5" aria-label="Cell 6"></button>
+  <button class="cell" data-index="6" aria-label="Cell 7"></button>
+  <button class="cell" data-index="7" aria-label="Cell 8"></button>
+  <button class="cell" data-index="8" aria-label="Cell 9"></button>
+</div>
+
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:12px;flex-wrap:wrap">
+  <div class="status">Score — X: <strong id="scoreX">0</strong> &nbsp; O: <strong id="scoreO">0</strong></div>
+  <div class="status">Draws: <strong id="scoreD">0</strong></div>
+</div>
+
+<footer>Tip: Save a copy of this file as <code>index.html</code> and publish with GitHub Pages.</footer>
+
+  </div> <script>
+    (function(){
+      const boardEl = document.getElementById('board');
+      const statusEl = document.getElementById('status');
+      const turnEl = document.getElementById('turn');
+      const messageEl = document.getElementById('message');
+      const restartBtn = document.getElementById('restart');
+      const resetScoreBtn = document.getElementById('resetScore');
+      const scoreXEl = document.getElementById('scoreX');
+      const scoreOEl = document.getElementById('scoreO');
+      const scoreDEl = document.getElementById('scoreD');
+
+      let board = Array(9).fill(null);
+      let current = 'X';
+      let running = true;
+      let scores = { X:0, O:0, D:0 };
+
+      const winningCombos = [
+        [0,1,2],[3,4,5],[6,7,8],
+        [0,3,6],[1,4,7],[2,5,8],
+        [0,4,8],[2,4,6]
+      ];
+
+      function render(){
+        turnEl.textContent = current;
+        messageEl.textContent = '';
+        Array.from(boardEl.children).forEach((cell, idx)=>{
+          cell.textContent = board[idx] || '';
+          cell.classList.toggle('x', board[idx]==='X');
+          cell.classList.toggle('o', board[idx]==='O');
+          cell.classList.toggle('disabled', !!board[idx] || !running);
+          cell.setAttribute('aria-pressed', !!board[idx]);
+        });
+      }
+
+      function checkWinner(){
+        for(const combo of winningCombos){
+          const [a,b,c] = combo;
+          if(board[a] && board[a] === board[b] && board[a] === board[c]){
+            return { winner: board[a], combo };
+          }
+        }
+        if(board.every(Boolean)) return { winner: null }; // draw
+        return null; // game continues
+      }
+
+      function highlightCombo(combo){
+        combo.forEach(i => boardEl.children[i].classList.add('highlight'));
+      }
+
+      function clearHighlights(){
+        Array.from(boardEl.children).forEach(c => c.classList.remove('highlight'));
+      }
+
+      boardEl.addEventListener('click', (e)=>{
+        const btn = e.target.closest('.cell');
+        if(!btn || !running) return;
+        const idx = Number(btn.dataset.index);
+        if(board[idx]) return; // already played
+
+        board[idx] = current;
+        const result = checkWinner();
+        if(result){
+          running = false;
+          if(result.winner){
+            highlightCombo(result.combo);
+            messageEl.textContent = `Player ${result.winner} wins!`;
+            scores[result.winner]++;
+            scoreXEl.textContent = scores.X;
+            scoreOEl.textContent = scores.O;
+          } else {
+            messageEl.textContent = 'Draw!';
+            scores.D++;
+            scoreDEl.textContent = scores.D;
+          }
+        } else {
+          current = current === 'X' ? 'O' : 'X';
+        }
+        render();
+      });
+
+      restartBtn.addEventListener('click', ()=>{
+        board = Array(9).fill(null);
+        current = 'X';
+        running = true;
+        messageEl.textContent = '';
+        clearHighlights();
+        render();
+      });
+
+      resetScoreBtn.addEventListener('click', ()=>{
+        scores = { X:0, O:0, D:0 };
+        scoreXEl.textContent = scoreOEl.textContent = scoreDEl.textContent = '0';
+      });
+
+      // initial render
+      render();
+    })();
+  </script></body>
+</html><!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OX Game — Tic‑Tac‑Toe (Local 2‑Player)</title>
+  <style>
+    :root{
+      --bg: #071029;
+      --card: rgba(255,255,255,0.03);
+      --accent: #60a5fa;
+      --x: #ef4444;
+      --o: #10b981;
+      --muted: #94a3b8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;min-height:100vh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#041026 0%, #07142a 100%);
+      color:#e6eef8; display:flex; align-items:center; justify-content:center; padding:18px;
+    }
+    .container{
+      width:100%; max-width:760px; background:var(--card); border-radius:12px; padding:18px; box-shadow:0 10px 30px rgba(2,6,23,0.6);
+    }
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:1.2rem}
+    .meta{color:var(--muted);font-size:0.9rem}.board{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0;}
+.cell{
+  aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; font-size:clamp(36px,8vw,64px);
+  background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.005));
+  border:1px solid rgba(255,255,255,0.04); border-radius:10px; cursor:pointer; user-select:none; transition:transform .08s ease, box-shadow .12s ease;
+}
+.cell:active{ transform:scale(.98) }
+.cell.disabled{ cursor:not-allowed; opacity:.9 }
+.cell.x{ color:var(--x); font-weight:700 }
+.cell.o{ color:var(--o); font-weight:700 }
+.cell.highlight{ box-shadow:0 8px 24px rgba(96,165,250,0.08); border-color: rgba(96,165,250,0.28); background: linear-gradient(180deg, rgba(96,165,250,0.03), rgba(96,165,250,0.008)); }
+
+.controls{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+.status{color:var(--muted)}
+.winner{color:var(--accent);font-weight:700}
+footer{margin-top:12px;color:var(--muted);font-size:0.85rem;text-align:right}
+
+@media (max-width:420px){ .container{padding:12px} h1{font-size:1rem} .cell{font-size:clamp(28px,11vw,48px)} }
+
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="OX game Tic Tac Toe">
+    <header>
+      <div>
+        <h1>OX Game — Tic‑Tac‑Toe</h1>
+        <div class="meta">Local 2‑player • Click a cell to play</div>
+      </div>
+    </header><div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:12px;flex-wrap:wrap">
+  <div class="status" id="status">Turn: <strong id="turn">X</strong> <span id="message" style="margin-left:10px;color:var(--muted)"></span></div>
+  <div style="display:flex;gap:8px">
+    <button class="btn" id="restart">Restart</button>
+    <button class="btn" id="resetScore">Reset Score</button>
+  </div>
+</div>
+
+<div class="board" id="board" aria-live="polite">
+  <button class="cell" data-index="0" aria-label="Cell 1"></button>
+  <button class="cell" data-index="1" aria-label="Cell 2"></button>
+  <button class="cell" data-index="2" aria-label="Cell 3"></button>
+  <button class="cell" data-index="3" aria-label="Cell 4"></button>
+  <button class="cell" data-index="4" aria-label="Cell 5"></button>
+  <button class="cell" data-index="5" aria-label="Cell 6"></button>
+  <button class="cell" data-index="6" aria-label="Cell 7"></button>
+  <button class="cell" data-index="7" aria-label="Cell 8"></button>
+  <button class="cell" data-index="8" aria-label="Cell 9"></button>
+</div>
+
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:12px;flex-wrap:wrap">
+  <div class="status">Score — X: <strong id="scoreX">0</strong> &nbsp; O: <strong id="scoreO">0</strong></div>
+  <div class="status">Draws: <strong id="scoreD">0</strong></div>
+</div>
+
+<footer>Tip: Save a copy of this file as <code>index.html</code> and publish with GitHub Pages.</footer>
+
+  </div> <script>
+    (function(){
+      const boardEl = document.getElementById('board');
+      const statusEl = document.getElementById('status');
+      const turnEl = document.getElementById('turn');
+      const messageEl = document.getElementById('message');
+      const restartBtn = document.getElementById('restart');
+      const resetScoreBtn = document.getElementById('resetScore');
+      const scoreXEl = document.getElementById('scoreX');
+      const scoreOEl = document.getElementById('scoreO');
+      const scoreDEl = document.getElementById('scoreD');
+
+      let board = Array(9).fill(null);
+      let current = 'X';
+      let running = true;
+      let scores = { X:0, O:0, D:0 };
+
+      const winningCombos = [
+        [0,1,2],[3,4,5],[6,7,8],
+        [0,3,6],[1,4,7],[2,5,8],
+        [0,4,8],[2,4,6]
+      ];
+
+      function render(){
+        turnEl.textContent = current;
+        messageEl.textContent = '';
+        Array.from(boardEl.children).forEach((cell, idx)=>{
+          cell.textContent = board[idx] || '';
+          cell.classList.toggle('x', board[idx]==='X');
+          cell.classList.toggle('o', board[idx]==='O');
+          cell.classList.toggle('disabled', !!board[idx] || !running);
+          cell.setAttribute('aria-pressed', !!board[idx]);
+        });
+      }
+
+      function checkWinner(){
+        for(const combo of winningCombos){
+          const [a,b,c] = combo;
+          if(board[a] && board[a] === board[b] && board[a] === board[c]){
+            return { winner: board[a], combo };
+          }
+        }
+        if(board.every(Boolean)) return { winner: null }; // draw
+        return null; // game continues
+      }
+
+      function highlightCombo(combo){
+        combo.forEach(i => boardEl.children[i].classList.add('highlight'));
+      }
+
+      function clearHighlights(){
+        Array.from(boardEl.children).forEach(c => c.classList.remove('highlight'));
+      }
+
+      boardEl.addEventListener('click', (e)=>{
+        const btn = e.target.closest('.cell');
+        if(!btn || !running) return;
+        const idx = Number(btn.dataset.index);
+        if(board[idx]) return; // already played
+
+        board[idx] = current;
+        const result = checkWinner();
+        if(result){
+          running = false;
+          if(result.winner){
+            highlightCombo(result.combo);
+            messageEl.textContent = `Player ${result.winner} wins!`;
+            scores[result.winner]++;
+            scoreXEl.textContent = scores.X;
+            scoreOEl.textContent = scores.O;
+          } else {
+            messageEl.textContent = 'Draw!';
+            scores.D++;
+            scoreDEl.textContent = scores.D;
+          }
+        } else {
+          current = current === 'X' ? 'O' : 'X';
+        }
+        render();
+      });
+
+      restartBtn.addEventListener('click', ()=>{
+        board = Array(9).fill(null);
+        current = 'X';
+        running = true;
+        messageEl.textContent = '';
+        clearHighlights();
+        render();
+      });
+
+      resetScoreBtn.addEventListener('click', ()=>{
+        scores = { X:0, O:0, D:0 };
+        scoreXEl.textContent = scoreOEl.textContent = scoreDEl.textContent = '0';
+      });
+
+      // initial render
+      render();
+    })();
+  </script></body>
+</html>
